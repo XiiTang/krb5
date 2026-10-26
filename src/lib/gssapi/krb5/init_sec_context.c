@@ -770,6 +770,8 @@ mutual_auth(
             if (code)
                 goto fail;
             code = k5_protocol_err_to_code(krb_error->error);
+            k5_runtime_reply_select(context, KRB5_RUNTIME_EXCHANGE_AP,
+                                     krb_error, code);
             krb5_free_error(context, krb_error);
             goto fail;
         } else if (toktype != KG_TOK_CTX_AP_REP) {
@@ -1013,7 +1015,7 @@ krb5_gss_init_context (krb5_context *ctxp)
 #endif
 
 #ifdef BOUNDLESS_STATIC_GSS
-    return krb5_init_runtime_context("BOUNDLESS.INVALID", NULL, NULL, ctxp);
+    return krb5_init_runtime_context("BOUNDLESS.INVALID", NULL, NULL, NULL, ctxp);
 #else
     return krb5_init_context(ctxp);
 #endif
