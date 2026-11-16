@@ -6,11 +6,14 @@ typedef struct imk_credential imk_credential;
 typedef struct imk_exchange imk_exchange;
 typedef struct _krb5_runtime_reply imk_reply;
 enum { IMK_STATUS_NATIVE = 0, IMK_STATUS_CREDENTIAL = 2,
-       IMK_STATUS_CONFIGURATION = 3, IMK_STATUS_STATE = 4 };
+       IMK_STATUS_CONFIGURATION = 3, IMK_STATUS_STATE = 4,
+       IMK_STATUS_DELEGATION = 5, IMK_STATUS_PROTECTION = 6 };
 enum { IMK_INPUT_NONE = 0, IMK_INPUT_PRINCIPAL = 1, IMK_INPUT_CCACHE = 2,
        IMK_INPUT_KEYTAB = 3, IMK_INPUT_PASSWORD = 4 };
 enum { IMK_EXCHANGE_AS = 1, IMK_EXCHANGE_TGS = 2, IMK_EXCHANGE_AP = 3 };
-typedef struct { int32_t kind; int32_t input; } imk_status;
+/* A failed GSS-API call also leaves its major status (routine error and
+ * supplementary bits) and its minor status; both stay 0 otherwise. */
+typedef struct { int32_t kind; int32_t input; uint32_t major; uint32_t minor; } imk_status;
 int32_t imk_reply_new(imk_reply **);
 void imk_reply_free(imk_reply *);
 int imk_reply_get(const imk_reply *, int32_t *, int32_t *, const void **, size_t *);

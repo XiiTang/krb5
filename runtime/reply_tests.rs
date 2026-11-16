@@ -113,8 +113,16 @@ fn a_consumed_tgs_reply_is_not_promoted_for_a_later_local_failure() {
         .exchange("host/a.test@TEST")
         .unwrap()
         .step(&[]);
-    assert!(matches!(result, Err(Error::Native(_))), "{result:?}");
+    local_failure(&result);
     assert_eq!(count.get(), 2);
+}
+/// A failure no KRB-ERROR selection explains: a native status or the GSS-API
+/// call's own statuses, never a peer refusal.
+fn local_failure<T: std::fmt::Debug>(result: &Result<T>) {
+    assert!(
+        matches!(result, Err(Error::Native(_) | Error::Gss { .. })),
+        "{result:?}"
+    );
 }
 fn local_credential(cache: &[u8]) -> Credential {
     Credential::new(
@@ -155,7 +163,7 @@ fn an_acceptor_error_code_that_is_zero_or_wraps_to_zero_is_not_a_refusal() {
         let mut exchange = credential.exchange("host/a.test@TEST").unwrap();
         assert!(!exchange.step(&[]).unwrap().0.is_empty());
         let result = exchange.step(&gss_error_token(krb_error(code, None, None)));
-        assert!(matches!(result, Err(Error::Native(_))), "{result:?}");
+        local_failure(&result);
     }
 }
 #[test]
@@ -241,7 +249,7 @@ fn a_later_call_never_reads_an_earlier_selection() {
     let result = credential
         .exchange_with("host/b.test@TE/ST", Mechanism::Kerberos, false)
         .and_then(|mut e| e.step(&[]));
-    assert!(matches!(result, Err(Error::Native(_))), "{result:?}");
+    local_failure(&result);
     assert_eq!(count.get(), 2);
 }
 #[test]
@@ -296,4 +304,27 @@ fn display_names_no_peer_text() {
         result.err().unwrap().to_string(),
         "the peer rejected the Kerberos exchange"
     );
+}
+#[test]
+fn a_delegation_the_credential_cannot_give_fails_before_its_token_is_sent() {
+    // The cache holds a service ticket and no forwardable TGT; MIT drops the
+    // delegation and reports it on the first call.
+    let credential = local_credential(&ccache(&["host/a.test@TEST"]));
+    let result = credential
+        .exchange_with("host/a.test@TEST", Mechanism::Kerberos, true)
+        .and_then(|mut exchange| exchange.step(&[]));
+    assert_eq!(result.err(), Some(Error::DelegationUnavailable));
+}
+#[test]
+fn a_peer_token_gss_refuses_keeps_its_major_status() {
+    let credential = local_credential(&ccache(&["host/a.test@TEST"]));
+    let mut exchange = credential.exchange("host/a.test@TEST").unwrap();
+    assert!(!exchange.step(&[]).unwrap().0.is_empty());
+    // Not an AP-REP: MIT answers GSS_S_DEFECTIVE_TOKEN.
+    let result = exchange.step(&[0x60, 0x03, 0x06, 0x01, 0x00]);
+    let Err(Error::Gss { major, .. }) = result else {
+        panic!("{result:?}")
+    };
+    // RFC 2744 section 3.9.1: the routine error is bits 16-23.
+    assert_eq!((major >> 16) & 0xff, 9, "{major:#x}");
 }
