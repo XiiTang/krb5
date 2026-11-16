@@ -16,6 +16,19 @@ pub enum Error {
     PeerOffer(OfferFault),
     Credential(CredentialInput),
     Configuration(ConfigurationFault),
+    /// A GSS-API call failed: its major status (routine error and
+    /// supplementary bits, RFC 2744 section 3.9.1) and its minor status,
+    /// which MIT leaves 0 for several peer-token faults.
+    Gss {
+        major: u32,
+        minor: u32,
+    },
+    /// The exchange asked for delegation and the credential could not give
+    /// it, as when its ticket is not forwardable; nothing was sent for it.
+    DelegationUnavailable,
+    /// A peer's protected message has another protection (confidentiality
+    /// or quality of protection) than the one negotiated.
+    Protection,
     Native(i32),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +80,14 @@ impl std::fmt::Display for Error {
             Self::PeerOffer(_) => "the peer's security-layer offer is unusable",
             Self::Credential(_) => "a Kerberos credential input is invalid",
             Self::Configuration(_) => "a Kerberos configuration value is out of range",
+            Self::Gss { major, minor } => {
+                return write!(
+                    f,
+                    "GSS-API operation failed with major status {major:#x}, minor status {minor}"
+                );
+            }
+            Self::DelegationUnavailable => "the requested Kerberos delegation could not be obtained",
+            Self::Protection => "the peer's message does not have the negotiated protection",
             Self::Native(code) => {
                 return write!(f, "Kerberos operation failed with native status {code}");
             }
@@ -111,6 +132,8 @@ impl Drop for Buffer {
 struct Status {
     kind: i32,
     input: i32,
+    major: u32,
+    minor: u32,
 }
 struct Reply(NonNull<c_void>);
 impl Reply {
@@ -261,6 +284,8 @@ fn check(code: i32, status: &Status, reply: &Reply, callback: &Callback) -> Resu
         },
         3 => Error::Configuration(ConfigurationFault::LifetimeRange),
         4 => Error::InvalidState,
+        5 => Error::DelegationUnavailable,
+        6 => Error::Protection,
         0 => {
             let (mut exchange, mut error, mut len) = (0, 0, 0);
             let mut text = ptr::null();
@@ -274,6 +299,14 @@ fn check(code: i32, status: &Status, reply: &Reply, callback: &Callback) -> Resu
                 )
             } == 0
             {
+                // No KRB-ERROR was selected: a GSS-API call's own statuses,
+                // or another native status.
+                if status.major != 0 {
+                    return Err(Error::Gss {
+                        major: status.major,
+                        minor: status.minor,
+                    });
+                }
                 return Err(Error::Native(code));
             }
             let realm = || callback.last_realm.borrow().clone();
@@ -402,8 +435,10 @@ impl Credential {
         self.exchange_with(target, Mechanism::Kerberos, false)
     }
     /// An exchange with the principal `target`. With `delegate` the
-    /// credential is forwarded to it, and an exchange that completes without
-    /// delegating fails.
+    /// credential is forwarded to it, and an exchange that cannot delegate
+    /// fails with [`Error::DelegationUnavailable`]: a Kerberos exchange on
+    /// its first step, before its token is sent, and a SPNEGO exchange when
+    /// it completes.
     pub fn exchange_with(
         &self,
         target: &str,

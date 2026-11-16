@@ -48,6 +48,13 @@ static int32_t finish(imk_status *s, int32_t ret, int32_t kind, int32_t input) {
     }
     return ret;
 }
+/* The status of a failed GSS-API call: its minor status, or EPROTO when the
+ * minor is 0, and both statuses kept in `s` so the caller can tell the
+ * routine error MIT reports with a zero minor (RFC 2744 section 3.9.1). */
+static int32_t gss_failed(imk_status *s, OM_uint32 major, OM_uint32 minor) {
+    if (s) { s->major = major; s->minor = minor; }
+    return minor ? (int32_t)minor : EPROTO;
+}
 int32_t imk_reply_new(imk_reply **out) { return krb5_runtime_reply_new(out); }
 void imk_reply_free(imk_reply *reply) { krb5_runtime_reply_free(reply); }
 int imk_reply_get(const imk_reply *reply, int32_t *exchange, int32_t *error,
@@ -60,11 +67,12 @@ int imk_reply_get(const imk_reply *reply, int32_t *exchange, int32_t *error,
     *len = value->length;
     return 1;
 }
-static int32_t take_gss(OM_uint32 major, OM_uint32 minor, gss_buffer_t token, imk_buffer *out) {
+static int32_t take_gss(OM_uint32 major, OM_uint32 minor, gss_buffer_t token, imk_buffer *out,
+                        imk_status *status) {
     OM_uint32 ignored;
     int32_t ret = 0;
     out->data = NULL; out->len = 0;
-    if (major != GSS_S_COMPLETE && major != GSS_S_CONTINUE_NEEDED) ret = minor ? (int32_t)minor : EPROTO;
+    if (major != GSS_S_COMPLETE && major != GSS_S_CONTINUE_NEEDED) ret = gss_failed(status, major, minor);
     else if (token->length) {
         out->data = imk_alloc(token->length);
         if (!out->data) ret = ENOMEM;
@@ -178,7 +186,7 @@ int32_t imk_credential_new(const char *principal, const char *realm,
         if (ret) goto done;
     } else { ret = EINVAL; goto done; }
     major = gss_krb5_import_cred_context(&minor, c->context, c->cache, c->principal, &c->handle);
-    if (major != GSS_S_COMPLETE) { ret = minor ? (int32_t)minor : EPROTO; goto done; }
+    if (major != GSS_S_COMPLETE) { ret = gss_failed(status, major, minor); goto done; }
     *out = c;
 done:
     if (password) { wipe(password, len); free(password); }
@@ -224,12 +232,12 @@ int32_t imk_exchange_new(imk_credential *c, const char *target, int mechanism,
             major=gss_spnego_initiator_cred(&minor,inner,&e->spnego);
         else
             inner=GSS_C_NO_CREDENTIAL;
-        if (major != GSS_S_COMPLETE) { imk_exchange_free(e); return finish(status, minor ? (int32_t)minor : EPROTO, IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
+        if (major != GSS_S_COMPLETE) { imk_exchange_free(e); return finish(status, gss_failed(status, major, minor), IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
     } else { imk_exchange_free(e); return finish(status, EINVAL, IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
     if (delegate) { e->requested|=GSS_C_DELEG_FLAG; e->required|=GSS_C_DELEG_FLAG; }
     /* An explicit principal: no DNS or realm mapping chooses the target. */
     major=gss_import_name(&minor,&name,GSS_KRB5_NT_PRINCIPAL_NAME,&e->target);
-    if (major != GSS_S_COMPLETE) { imk_exchange_free(e); return finish(status, minor ? (int32_t)minor : EPROTO, IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
+    if (major != GSS_S_COMPLETE) { imk_exchange_free(e); return finish(status, gss_failed(status, major, minor), IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
     *out=e; return finish(status, 0, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
 }
 int32_t imk_step(imk_exchange *e, const void *data, size_t len, imk_buffer *out, int *complete, imk_status *status) {
@@ -237,18 +245,31 @@ int32_t imk_step(imk_exchange *e, const void *data, size_t len, imk_buffer *out,
     gss_buffer_desc input={len,(void *)data},output=GSS_C_EMPTY_BUFFER;
     OM_uint32 major,minor,flags=0;
     int32_t ret;
+    int first=e->context==GSS_C_NO_CONTEXT;
     *complete=0;
     if(e->complete) return finish(status, EINVAL, IMK_STATUS_STATE, IMK_INPUT_NONE);
     major=gss_init_sec_context(&minor,e->spnego ? e->spnego : e->credential->handle,&e->context,
           e->target,e->mechanism,e->requested,0,GSS_C_NO_CHANNEL_BINDINGS,&input,NULL,&output,&flags,NULL);
-    ret=take_gss(major,minor,&output,out);
+    ret=take_gss(major,minor,&output,out,status);
     if(ret) return finish(status, ret, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
     /* A delegation the exchange did not ask for is refused at once. */
     if((flags&GSS_C_DELEG_FLAG) && !(e->requested&GSS_C_DELEG_FLAG)) {
         imk_buffer_free(out); return finish(status, EPROTO, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
     }
+    /* MIT drops a delegation it cannot obtain and continues without it
+     * (init_sec_context.c, krb5_fwd_tgt_creds); Kerberos reports the
+     * dropped flag on its first call, so nothing is sent.  SPNEGO's first
+     * call does not settle the inner flags, so it is checked at completion. */
+    if(first && e->mechanism==(gss_OID)gss_mech_krb5 && (e->requested&GSS_C_DELEG_FLAG)
+       && !(flags&GSS_C_DELEG_FLAG)) {
+        imk_buffer_free(out); return finish(status, EPROTO, IMK_STATUS_DELEGATION, IMK_INPUT_NONE);
+    }
     if(major==GSS_S_COMPLETE) {
-        if((flags&e->required)!=e->required) { imk_buffer_free(out); return finish(status, EPROTO, IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
+        OM_uint32 missing=e->required&~flags;
+        if(missing) {
+            imk_buffer_free(out);
+            return finish(status, EPROTO, missing==GSS_C_DELEG_FLAG ? IMK_STATUS_DELEGATION : IMK_STATUS_NATIVE, IMK_INPUT_NONE);
+        }
         e->complete=1; *complete=1;
     }
     return finish(status, 0, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
@@ -259,7 +280,7 @@ int32_t imk_wrap(imk_exchange *e,int confidential,const void *data,size_t len,im
     OM_uint32 major,minor; int encrypted=0; int32_t ret;
     if(!e->complete) return finish(status, EINVAL, IMK_STATUS_STATE, IMK_INPUT_NONE);
     major=gss_wrap(&minor,e->context,confidential,GSS_C_QOP_DEFAULT,&input,&encrypted,&output);
-    ret=take_gss(major,minor,&output,out);
+    ret=take_gss(major,minor,&output,out,status);
     if(!ret && (!!encrypted != !!confidential)) { imk_buffer_free(out); return finish(status, EPROTO, IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
     return finish(status, ret, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
 }
@@ -269,9 +290,13 @@ int32_t imk_unwrap(imk_exchange *e,int confidential,const void *data,size_t len,
     OM_uint32 major,minor; int encrypted=0; gss_qop_t qop; int32_t ret;
     if(!e->complete) return finish(status, EINVAL, IMK_STATUS_STATE, IMK_INPUT_NONE);
     major=gss_unwrap(&minor,e->context,&input,&output,&encrypted,&qop);
-    ret=take_gss(major,minor,&output,out);
-    if(!ret && (major!=GSS_S_COMPLETE || (!!encrypted != !!confidential) || qop!=GSS_C_QOP_DEFAULT)) {
+    ret=take_gss(major,minor,&output,out,status);
+    if(!ret && major!=GSS_S_COMPLETE) {
         imk_buffer_free(out); return finish(status, EPROTO, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
+    }
+    /* The peer's message has another protection than the one negotiated. */
+    if(!ret && ((!!encrypted != !!confidential) || qop!=GSS_C_QOP_DEFAULT)) {
+        imk_buffer_free(out); return finish(status, EPROTO, IMK_STATUS_PROTECTION, IMK_INPUT_NONE);
     }
     return finish(status, ret, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
 }
@@ -281,12 +306,12 @@ int32_t imk_mic(imk_exchange *e,const void *data,size_t len,imk_buffer *out, imk
     OM_uint32 major,minor;
     if(!e->complete) return finish(status, EINVAL, IMK_STATUS_STATE, IMK_INPUT_NONE);
     major=gss_get_mic(&minor,e->context,GSS_C_QOP_DEFAULT,&input,&output);
-    return finish(status, take_gss(major,minor,&output,out), IMK_STATUS_NATIVE, IMK_INPUT_NONE);
+    return finish(status, take_gss(major,minor,&output,out,status), IMK_STATUS_NATIVE, IMK_INPUT_NONE);
 }
 int32_t imk_wrap_limit(imk_exchange *e,int confidential,uint32_t output,uint32_t *input, imk_status *status) {
     krb5_runtime_reply_clear(e->credential->reply);
     OM_uint32 major,minor;
     if(!e->complete) return finish(status, EINVAL, IMK_STATUS_STATE, IMK_INPUT_NONE);
     major=gss_wrap_size_limit(&minor,e->context,confidential,GSS_C_QOP_DEFAULT,output,input);
-    return finish(status, major==GSS_S_COMPLETE ? 0 : (minor ? (int32_t)minor : EPROTO), IMK_STATUS_NATIVE, IMK_INPUT_NONE);
+    return finish(status, major==GSS_S_COMPLETE ? 0 : gss_failed(status, major, minor), IMK_STATUS_NATIVE, IMK_INPUT_NONE);
 }

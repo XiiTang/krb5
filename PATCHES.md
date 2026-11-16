@@ -41,6 +41,49 @@ and now checks the selected AS reply. The raw-context replica tests stay intact.
 | Build the private Kerberos runtime on Windows without native cache loading | The Windows build has the same isolation | Windows build |
 | Password sources, forwardable tickets, SPNEGO initiators and requested delegation | An initial ticket can be requested with a password; a ticket is forwardable only when the caller asks; `gss_spnego_initiator_cred` gives SPNEGO the explicit credential, since a private runtime has no default credentials for it to acquire; an exchange chooses Kerberos or SPNEGO, and delegates only when asked, failing when it cannot | Boundless `independent_acceptor_takes_password_tickets_spnego_and_permitted_delegation` against an owned KDC and python-gssapi |
 
+## GSS-API major status, delegation and protection statuses (Boundless batch C)
+
+`take_gss` and the runtime's other GSS-API checks returned the minor status,
+or EPROTO when it is 0, and dropped the major status. MIT reports several
+peer-token faults with a zero minor: `GSS_S_BAD_SIG` for an integrity-only
+Wrap token whose checksum fails (`unwrap.c:342-346`, `:383` zeroes the minor),
+`GSS_S_DEFECTIVE_TOKEN` for a token that is not a Wrap token (`unwrap.c:296`,
+`:337`) or a malformed AP-REP (`init_sec_context.c:762-764`, `:781-783`), and
+SPNEGO's undecodable reply (`spnego_mech.c:3543-3560`); the supplementary
+duplicate, old, unsequenced and gap bits were lost the same way. Boundless
+then could not tell a forged or malformed peer token from an opaque local
+status. Every failed GSS-API call now also leaves its major and minor status
+in `imk_status`, through one helper, `gss_failed`; the return value is
+unchanged. `check` still reads the engine-selected reply slot first, so a
+KRB-ERROR stays `PeerRejected`; otherwise a nonzero major is `Error::Gss`.
+
+Delegation asked for and not obtained has its own status,
+`IMK_STATUS_DELEGATION` (`Error::DelegationUnavailable`). Upstream MIT drops
+a delegation `krb5_fwd_tgt_creds` cannot give and continues
+(`init_sec_context.c:285-289`), returning COMPLETE without
+`GSS_C_DELEG_FLAG`; OpenSSH and curl carry on the same way, since neither
+checks the returned flags. The runtime's refusal is Boundless's own rule
+(delegate only when asked, failing when it cannot, above). For Kerberos it is
+now checked on the first `gss_init_sec_context` call, where MIT already
+reports the dropped flag (`ret_flags` from `ctx->gss_flags`,
+`init_sec_context.c:653-654`), so nothing is sent; SPNEGO's first call does
+not settle the inner flags, so it stays checked at completion. A peer
+message whose protection differs from the negotiated one has
+`IMK_STATUS_PROTECTION` (`Error::Protection`). A delegation granted
+unasked, and the other required flags, stay EPROTO: MIT's contract rules
+them out (`init_sec_context.c:546-553`).
+
+Regressions, `runtime/reply_tests.rs`:
+`a_delegation_the_credential_cannot_give_fails_before_its_token_is_sent`
+(a cache without a forwardable TGT; before, the first token was returned and
+the exchange failed only at completion with a native status) and
+`a_peer_token_gss_refuses_keeps_its_major_status` (a token that is not an
+AP-REP is `Error::Gss` with routine `GSS_S_DEFECTIVE_TOKEN`; before,
+`Native(EPROTO)`). The tests that a consumed or zero KRB-ERROR is not
+promoted to a refusal now accept either local answer, `Error::Native` or
+`Error::Gss`, since a failed GSS-API call now carries its statuses.
+Boundless's real-KDC tests drive BAD_SIG and DEFECTIVE_TOKEN through unwrap.
+
 ## KDC reply capacity (W11d)
 
 The caller's transport owns the configured reply ceiling. The Rust callback
