@@ -136,3 +136,9 @@ The runtime Kerberos initiator checks the counted DER and exact outer mechanism 
   the backing. The Boundless Worker transport test exercises this path.
 - The Windows private export list includes the checked AP-REQ calls used
   across the MIT GSSAPI and krb5 DLLs, matching the Unix export list.
+- The C interop fixture supplies the same `UINT32_MAX` Step ceiling as the
+  production Rust bridge and keeps the private reply slot alive through the
+  credentials that borrow it. Both Step calls use the checked C ABI. The
+  fixture exercises mutual authentication, the cached service ticket,
+  integrity and confidentiality in both directions, replay rejection and MIC
+  against an owned MIT KDC.
