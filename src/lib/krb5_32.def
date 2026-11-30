@@ -530,3 +530,8 @@ EXPORTS
     krb5_runtime_reply_clear @487
     krb5_runtime_reply_get @488
     k5_runtime_reply_select @489 ; PRIVATE
+    krb5int_mk_req_extended_checked @490 ; PRIVATE GSSAPI
+    krb5int_runtime_check_frame @491 ; PRIVATE GSSAPI
+    krb5_cc_runtime_store_limit @492
+    krb5_runtime_frame_begin @493
+    krb5_runtime_frame_failure @494
