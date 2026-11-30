@@ -8643,6 +8643,15 @@ krb5_set_kdc_send_hook_exclusive(krb5_context context, krb5_pre_send_fn send_hoo
 
 krb5_error_code KRB5_CALLCONV
 krb5_cc_import_memory(krb5_context context, const void *data, size_t len, krb5_ccache *cache_out);
+
+/* Seal a private runtime MEMORY cache after importing its initial credentials. */
+krb5_error_code KRB5_CALLCONV
+krb5_cc_runtime_store_limit(krb5_context, krb5_ccache, size_t);
+
+/* The counted AP-REQ refusal follows this runtime call across GSS wrappers. */
+void KRB5_CALLCONV krb5_runtime_frame_begin(krb5_runtime_reply *, uint32_t);
+krb5_boolean KRB5_CALLCONV
+krb5_runtime_frame_failure(const krb5_runtime_reply *, uint64_t *, uint64_t *);
 krb5_error_code KRB5_CALLCONV
 krb5_kt_import_memory(krb5_context context, const char *memory_name, const void *data, size_t len, krb5_keytab *keytab_out);
 

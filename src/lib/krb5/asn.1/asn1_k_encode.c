@@ -1159,6 +1159,13 @@ MAKE_DECODER(decode_krb5_as_rep, as_rep);
 MAKE_ENCODER(encode_krb5_tgs_rep, tgs_rep);
 MAKE_DECODER(decode_krb5_tgs_rep, tgs_rep);
 MAKE_ENCODER(encode_krb5_ap_req, ap_req);
+
+krb5_error_code
+k5_encode_ap_req_checked(const krb5_ap_req *rep, krb5_data **out,
+                         k5_der_size_check check, void *arg)
+{
+    return k5_asn1_full_encode_checked(rep, &k5_atype_ap_req, out, check, arg);
+}
 MAKE_DECODER(decode_krb5_ap_req, ap_req);
 MAKE_ENCODER(encode_krb5_ap_rep, ap_rep);
 MAKE_DECODER(decode_krb5_ap_rep, ap_rep);

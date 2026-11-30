@@ -2444,4 +2444,14 @@ void k5_runtime_reply_offer(krb5_context, krb5_error *, krb5_error_code);
 void k5_runtime_reply_promote(krb5_context, krb5_error_code);
 void k5_runtime_reply_discard_candidate(krb5_context);
 
+typedef krb5_error_code (*k5_der_size_check)(void *, size_t);
+krb5_error_code KRB5_CALLCONV
+krb5int_mk_req_extended_checked(krb5_context, krb5_auth_context *, krb5_flags,
+                                krb5_data *, krb5_creds *, krb5_data *,
+                                k5_der_size_check, void *);
+krb5_error_code k5_encode_ap_req_checked(const krb5_ap_req *, krb5_data **,
+                                         k5_der_size_check, void *);
+krb5_error_code KRB5_CALLCONV
+krb5int_runtime_check_frame(krb5_context, uint64_t);
+
 #endif /* _KRB5_INT_H */
