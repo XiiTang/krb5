@@ -540,6 +540,16 @@ impl Exchange {
         self.step_at_limit(input, u32::MAX)
     }
 
+    /// Drive the real native frame check with a small ceiling in callers' tests.
+    #[cfg(feature = "test-support")]
+    pub fn step_with_test_limit(
+        &mut self,
+        input: &[u8],
+        maximum: u32,
+    ) -> Result<(Zeroizing<Vec<u8>>, bool)> {
+        self.step_at_limit(input, maximum)
+    }
+
     fn step_at_limit(&mut self, input: &[u8], maximum: u32) -> Result<(Zeroizing<Vec<u8>>, bool)> {
         let mut out = Buffer::default();
         let mut complete = 0;
