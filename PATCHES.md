@@ -134,3 +134,5 @@ The runtime Kerberos initiator checks the counted DER and exact outer mechanism 
   the existing copy into C storage. Previously the Rust callback could only
   return a vector, so ownership accounting dropped before the bridge copied
   the backing. The Boundless Worker transport test exercises this path.
+- The Windows private export list includes the checked AP-REQ calls used
+  across the MIT GSSAPI and krb5 DLLs, matching the Unix export list.
