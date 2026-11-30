@@ -2,7 +2,7 @@
 from pathlib import Path
 import os, socket, subprocess, tempfile, time
 ROOT=Path(__file__).resolve().parents[1]
-BUILD=ROOT/'build'
+BUILD=Path(os.environ.get('BOUNDLESS_KRB5_BUILD_DIR', ROOT/'build')).resolve()
 def run(args,env):
     result=subprocess.run([str(a) for a in args],env=env,capture_output=True,text=True)
     if result.returncode: raise RuntimeError(result.stdout+result.stderr)
