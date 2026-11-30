@@ -10,7 +10,10 @@ use std::{
 use zeroize::Zeroizing;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    FrameLimit { maximum: u64, observed: u64 },
+    FrameLimit {
+        maximum: u64,
+        observed: u64,
+    },
     InvalidInput,
     InvalidState,
     PeerRejected(ErrorReply),
@@ -90,7 +93,9 @@ impl std::fmt::Display for Error {
                     "GSS-API operation failed with major status {major:#x}, minor status {minor}"
                 );
             }
-            Self::DelegationUnavailable => "the requested Kerberos delegation could not be obtained",
+            Self::DelegationUnavailable => {
+                "the requested Kerberos delegation could not be obtained"
+            }
             Self::Protection => "the peer's message does not have the negotiated protection",
             Self::Native(code) => {
                 return write!(f, "Kerberos operation failed with native status {code}");
@@ -101,6 +106,21 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 pub type Result<T> = std::result::Result<T, Error>;
 pub type Transport = Box<dyn FnMut(&[u8], &[u8]) -> std::result::Result<Zeroizing<Vec<u8>>, ()>>;
+
+/// A transport reply whose backing has an owner that must survive the native copy.
+pub struct TransportReply {
+    bytes: Zeroizing<Vec<u8>>,
+    _owner: Option<Box<dyn std::any::Any>>,
+}
+impl TransportReply {
+    pub fn with_owner(bytes: Zeroizing<Vec<u8>>, owner: impl std::any::Any) -> Self {
+        Self {
+            bytes,
+            _owner: Some(Box::new(owner)),
+        }
+    }
+}
+pub type OwnedTransport = Box<dyn FnMut(&[u8], &[u8]) -> std::result::Result<TransportReply, ()>>;
 #[repr(C)]
 struct Buffer {
     data: *mut c_void,
@@ -242,7 +262,7 @@ unsafe extern "C" {
     ) -> i32;
 }
 struct Callback {
-    transport: RefCell<Transport>,
+    transport: RefCell<OwnedTransport>,
     last_realm: RefCell<Option<Box<[u8]>>>,
 }
 unsafe extern "C" fn transport(
@@ -261,7 +281,8 @@ unsafe extern "C" fn transport(
         let realm = std::slice::from_raw_parts(realm.cast::<u8>(), realm_len);
         let request = std::slice::from_raw_parts(request.cast::<u8>(), request_len);
         *callback.last_realm.borrow_mut() = Some(realm.into());
-        let response = (*callback.transport.borrow_mut())(realm, request)?;
+        let reply = (*callback.transport.borrow_mut())(realm, request)?;
+        let response = &reply.bytes;
         if response.is_empty() || response.len() > u32::MAX as usize {
             return Err(());
         }
@@ -293,7 +314,10 @@ fn check(code: i32, status: &Status, reply: &Reply, callback: &Callback) -> Resu
         4 => Error::InvalidState,
         5 => Error::DelegationUnavailable,
         6 => Error::Protection,
-        7 => Error::FrameLimit { maximum: status.maximum, observed: status.observed },
+        7 => Error::FrameLimit {
+            maximum: status.maximum,
+            observed: status.observed,
+        },
         0 => {
             let (mut exchange, mut error, mut len) = (0, 0, 0);
             let mut text = ptr::null();
@@ -389,7 +413,29 @@ impl Credential {
         realm: &str,
         source: Source<'_>,
         forwardable: bool,
-        transport_fn: Transport,
+        mut transport_fn: Transport,
+    ) -> Result<Self> {
+        Self::new_with_owned_transport(
+            principal,
+            realm,
+            source,
+            forwardable,
+            Box::new(move |realm, request| {
+                transport_fn(realm, request).map(|bytes| TransportReply {
+                    bytes,
+                    _owner: None,
+                })
+            }),
+        )
+    }
+
+    /// Keep the Rust transport reply's owner through the bridge's native copy.
+    pub fn new_with_owned_transport(
+        principal: &str,
+        realm: &str,
+        source: Source<'_>,
+        forwardable: bool,
+        transport_fn: OwnedTransport,
     ) -> Result<Self> {
         let principal = string(principal)?;
         let realm = string(realm)?;
