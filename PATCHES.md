@@ -129,6 +129,11 @@ The private runtime seals its MEMORY cache after import or initial acquisition. 
 
 The runtime Kerberos initiator checks the counted DER and exact outer mechanism framing before the DER encoder allocates. Upstream narrows the DER size to krb5_data and the framed length to an unsigned int. On refusal the runtime reply supplies the measured and maximum length through either GSS initiator, including SPNEGO's generic error. `counted_ap_req_refuses_before_the_bridge_copies_direct_and_spnego_steps` checks refusal and a fitting control through the real bridge.
 
+The `test-support` feature lets Boundless select a small ceiling at that same
+check. `ssh_open_reports_the_native_ap_req_limit_before_sending_a_token`
+checks that the real native refusal survives the SSH opening without enqueueing
+a token. The default Step still uses `u32::MAX`.
+
 
 - The private Rust transport adapter accepts a reply owner that lives through
   the existing copy into C storage. Previously the Rust callback could only
