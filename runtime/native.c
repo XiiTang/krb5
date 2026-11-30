@@ -185,6 +185,8 @@ int32_t imk_credential_new(const char *principal, const char *realm,
         ret = krb5_cc_store_cred(c->context, c->cache, &ticket);
         if (ret) goto done;
     } else { ret = EINVAL; goto done; }
+    ret = krb5_cc_runtime_store_limit(c->context, c->cache, 128);
+    if (ret) goto done;
     major = gss_krb5_import_cred_context(&minor, c->context, c->cache, c->principal, &c->handle);
     if (major != GSS_S_COMPLETE) { ret = gss_failed(status, major, minor); goto done; }
     *out = c;
@@ -240,8 +242,9 @@ int32_t imk_exchange_new(imk_credential *c, const char *target, int mechanism,
     if (major != GSS_S_COMPLETE) { imk_exchange_free(e); return finish(status, gss_failed(status, major, minor), IMK_STATUS_NATIVE, IMK_INPUT_NONE); }
     *out=e; return finish(status, 0, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
 }
-int32_t imk_step(imk_exchange *e, const void *data, size_t len, imk_buffer *out, int *complete, imk_status *status) {
+int32_t imk_step(imk_exchange *e, const void *data, size_t len, uint32_t maximum, imk_buffer *out, int *complete, imk_status *status) {
     krb5_runtime_reply_clear(e->credential->reply);
+    krb5_runtime_frame_begin(e->credential->reply, maximum);
     gss_buffer_desc input={len,(void *)data},output=GSS_C_EMPTY_BUFFER;
     OM_uint32 major,minor,flags=0;
     int32_t ret;
@@ -251,6 +254,10 @@ int32_t imk_step(imk_exchange *e, const void *data, size_t len, imk_buffer *out,
     major=gss_init_sec_context(&minor,e->spnego ? e->spnego : e->credential->handle,&e->context,
           e->target,e->mechanism,e->requested,0,GSS_C_NO_CHANNEL_BINDINGS,&input,NULL,&output,&flags,NULL);
     ret=take_gss(major,minor,&output,out,status);
+    if(ret && status && krb5_runtime_frame_failure(e->credential->reply,
+                                                  &status->maximum,
+                                                  &status->observed))
+        return finish(status, KRB5KRB_ERR_FIELD_TOOLONG, IMK_STATUS_FRAME_LIMIT, IMK_INPUT_NONE);
     if(ret) return finish(status, ret, IMK_STATUS_NATIVE, IMK_INPUT_NONE);
     /* A delegation the exchange did not ask for is refused at once. */
     if((flags&GSS_C_DELEG_FLAG) && !(e->requested&GSS_C_DELEG_FLAG)) {

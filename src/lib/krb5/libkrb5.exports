@@ -671,3 +671,8 @@ krb5_runtime_reply_free
 krb5_runtime_reply_clear
 krb5_runtime_reply_get
 k5_runtime_reply_select
+krb5_cc_runtime_store_limit
+krb5_runtime_frame_begin
+krb5_runtime_frame_failure
+krb5int_mk_req_extended_checked
+krb5int_runtime_check_frame

@@ -328,3 +328,19 @@ fn a_peer_token_gss_refuses_keeps_its_major_status() {
     // RFC 2744 section 3.9.1: the routine error is bits 16-23.
     assert_eq!((major >> 16) & 0xff, 9, "{major:#x}");
 }
+
+#[test]
+fn counted_ap_req_refuses_before_the_bridge_copies_direct_and_spnego_steps() {
+    let credential = local_credential(&ccache(&["host/a.test@TEST"]));
+    for mechanism in [Mechanism::Kerberos, Mechanism::Spnego] {
+        let mut exchange = credential
+            .exchange_with("host/a.test@TEST", mechanism, false)
+            .unwrap();
+        let error = exchange.step_at_limit(&[], 128).unwrap_err();
+        assert!(matches!(error, Error::FrameLimit { maximum: 128, observed } if observed > 128));
+        let mut fitting = credential
+            .exchange_with("host/a.test@TEST", mechanism, false)
+            .unwrap();
+        assert!(!fitting.step(&[]).unwrap().0.is_empty());
+    }
+}

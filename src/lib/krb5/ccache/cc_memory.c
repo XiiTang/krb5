@@ -114,6 +114,7 @@ typedef struct _krb5_mcc_data {
     krb5_int32 usec_offset;
     int refcount;               /* One for the table slot, one per handle */
     int generation;             /* Incremented at each initialize */
+    size_t learned, maximum_learned; /* Zero maximum leaves ordinary caches alone. */
 } krb5_mcc_data;
 
 /* Iterator over credentials in a memory cache. */
@@ -161,6 +162,7 @@ empty_mcc_cache(krb5_context context, krb5_mcc_data *d)
     }
     d->link = NULL;
     d->tail = &d->link;
+    d->learned = 0;
     d->generation++;
     krb5_free_principal(context, d->prin);
     d->prin = NULL;
@@ -189,6 +191,9 @@ store_cred(krb5_context context, krb5_mcc_data *d, krb5_creds *cred)
     krb5_error_code ret;
     krb5_mcc_link *new_node;
 
+    if (d->maximum_learned != 0 && d->learned >= d->maximum_learned)
+        return KRB5_CC_NOMEM;
+
     new_node = malloc(sizeof(*new_node));
     if (new_node == NULL)
         return ENOMEM;
@@ -202,6 +207,8 @@ store_cred(krb5_context context, krb5_mcc_data *d, krb5_creds *cred)
     /* Place the new node at the tail of the list. */
     *d->tail = new_node;
     d->tail = &new_node->next;
+    if (d->maximum_learned != 0)
+        d->learned++;
     return 0;
 }
 
@@ -502,11 +509,13 @@ new_mcc_data (const char *name, krb5_mcc_data **dataptr)
     }
     d->link = NULL;
     d->tail = &d->link;
+    d->learned = 0;
     d->prin = NULL;
     d->time_offset = 0;
     d->usec_offset = 0;
     d->refcount = 2;
     d->generation = 0;
+    d->maximum_learned = 0;
 
     if (k5_hashtab_add(mcc_hashtab, d->name, strlen(d->name), d) != 0) {
         free(d->name);
@@ -691,6 +700,21 @@ krb5_mcc_get_flags(krb5_context context, krb5_ccache id, krb5_flags *flags)
  * Errors:
  * ENOMEM
  */
+krb5_error_code KRB5_CALLCONV
+krb5_cc_runtime_store_limit(krb5_context context, krb5_ccache cache,
+                            size_t maximum)
+{
+    krb5_mcc_data *d;
+
+    if (cache->ops != &krb5_mcc_ops || maximum == 0)
+        return EINVAL;
+    d = cache->data;
+    k5_cc_mutex_lock(context, &d->lock);
+    d->maximum_learned = maximum;
+    k5_cc_mutex_unlock(context, &d->lock);
+    return 0;
+}
+
 krb5_error_code KRB5_CALLCONV
 krb5_mcc_store(krb5_context context, krb5_ccache id, krb5_creds *creds)
 {

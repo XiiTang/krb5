@@ -69,6 +69,7 @@
 /* hide names from applications, especially glib applications */
 #define g_make_string_buffer    gssint_g_make_string_buffer
 #define g_token_size            gssint_g_token_size
+#define g_token_size_wide       gssint_g_token_size_wide
 #define g_make_token_header     gssint_g_make_token_header
 #define g_get_token_header      gssint_g_get_token_header
 #define g_verify_token_header   gssint_g_verify_token_header
@@ -87,6 +88,7 @@ typedef struct g_seqnum_state_st *g_seqnum_state;
 int g_make_string_buffer (const char *str, gss_buffer_t buffer);
 
 unsigned int g_token_size (const gss_OID_desc * mech, unsigned int body_size);
+size_t g_token_size_wide(const gss_OID_desc *, size_t);
 
 void g_make_token_header (struct k5buf *buf, const gss_OID_desc *mech,
                           size_t body_size, int tok_type);
