@@ -6,6 +6,8 @@ license-file = "NOTICE"
 links = "boundless_kerberos"
 [lib]
 path = "runtime/lib.rs"
+[features]
+test-support = []
 [dependencies]
 zeroize = "1.8"
 [build-dependencies]
