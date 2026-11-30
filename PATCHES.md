@@ -128,3 +128,9 @@ Regressions, `runtime/keytab_retry_tests.rs`:
 The private runtime seals its MEMORY cache after import or initial acquisition. The locked store declines further copies after 128 learned entries. Upstream appends each store, including optional service and cross-realm stores whose callers continue to use the acquired credential on store failure. Count allocations until cache reset, including removed entries whose nodes still exist.
 
 The runtime Kerberos initiator checks the counted DER and exact outer mechanism framing before the DER encoder allocates. Upstream narrows the DER size to krb5_data and the framed length to an unsigned int. On refusal the runtime reply supplies the measured and maximum length through either GSS initiator, including SPNEGO's generic error. `counted_ap_req_refuses_before_the_bridge_copies_direct_and_spnego_steps` checks refusal and a fitting control through the real bridge.
+
+
+- The private Rust transport adapter accepts a reply owner that lives through
+  the existing copy into C storage. Previously the Rust callback could only
+  return a vector, so ownership accounting dropped before the bridge copied
+  the backing. The Boundless Worker transport test exercises this path.
