@@ -37,6 +37,12 @@
 unsigned int
 g_token_size(const gss_OID_desc * mech, unsigned int body_size)
 {
+    return g_token_size_wide(mech, body_size);
+}
+
+size_t
+g_token_size_wide(const gss_OID_desc *mech, size_t body_size)
+{
     size_t mech_der_len = k5_der_value_len(mech->length);
 
     return k5_der_value_len(mech_der_len + 2 + body_size);

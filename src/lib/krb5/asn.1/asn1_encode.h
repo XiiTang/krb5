@@ -537,6 +537,9 @@ extern krb5_error_code
 k5_asn1_full_encode(const void *rep, const struct atype_info *a,
                     krb5_data **code_out);
 krb5_error_code
+k5_asn1_full_encode_checked(const void *, const struct atype_info *,
+                            krb5_data **, k5_der_size_check, void *);
+krb5_error_code
 k5_asn1_full_decode(const krb5_data *code, const struct atype_info *a,
                     void **rep_out);
 

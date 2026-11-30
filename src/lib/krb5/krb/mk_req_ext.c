@@ -86,6 +86,18 @@ krb5_mk_req_extended(krb5_context context, krb5_auth_context *auth_context,
                      krb5_flags ap_req_options, krb5_data *in_data,
                      krb5_creds *in_creds, krb5_data *outbuf)
 {
+    return krb5int_mk_req_extended_checked(context, auth_context,
+                                            ap_req_options, in_data, in_creds,
+                                            outbuf, NULL, NULL);
+}
+
+krb5_error_code KRB5_CALLCONV
+krb5int_mk_req_extended_checked(krb5_context context,
+                                krb5_auth_context *auth_context,
+                                krb5_flags ap_req_options, krb5_data *in_data,
+                                krb5_creds *in_creds, krb5_data *outbuf,
+                                k5_der_size_check check, void *arg)
+{
     krb5_error_code       retval;
     krb5_checksum         checksum;
     krb5_checksum         *checksump = 0;
@@ -217,7 +229,7 @@ krb5_mk_req_extended(krb5_context context, krb5_auth_context *auth_context,
                                       scratch, &request.authenticator)))
         goto cleanup_cksum;
 
-    if ((retval = encode_krb5_ap_req(&request, &toutbuf)))
+    if ((retval = k5_encode_ap_req_checked(&request, &toutbuf, check, arg)))
         goto cleanup_cksum;
     *outbuf = *toutbuf;
 

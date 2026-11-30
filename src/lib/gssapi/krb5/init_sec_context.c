@@ -288,7 +288,7 @@ make_gss_checksum (krb5_context context, krb5_auth_context auth_context,
             data->ctx->gss_flags &= ~(GSS_C_DELEG_FLAG |
                                       GSS_C_DELEG_POLICY_FLAG);
         } else {
-            if (credmsg.length+28 > KRB5_INT16_MAX) {
+            if (credmsg.length > KRB5_INT16_MAX - 28) {
                 code = KRB5KRB_ERR_FIELD_TOOLONG;
                 goto cleanup;
             }
@@ -360,6 +360,21 @@ cleanup:
     return code;
 }
 
+struct ap_req_frame {
+    krb5_context context;
+    gss_OID mechanism;
+};
+
+static krb5_error_code
+check_ap_req_frame(void *arg, size_t der_length)
+{
+    struct ap_req_frame *frame = arg;
+
+    return krb5int_runtime_check_frame(frame->context,
+                                      g_token_size_wide(frame->mechanism,
+                                                        der_length));
+}
+
 static krb5_error_code
 make_ap_req_v1(krb5_context context, krb5_gss_ctx_id_rec *ctx,
                krb5_gss_cred_id_t cred, krb5_creds *k_cred,
@@ -372,6 +387,7 @@ make_ap_req_v1(krb5_context context, krb5_gss_ctx_id_rec *ctx,
     struct gss_checksum_data cksum_struct;
     krb5_checksum md5;
     krb5_data ap_req;
+    struct ap_req_frame frame = { context, mech_type };
     unsigned char *t;
     unsigned int tlen;
     struct k5buf buf;
@@ -404,8 +420,14 @@ make_ap_req_v1(krb5_context context, krb5_gss_ctx_id_rec *ctx,
         mk_req_flags |= AP_OPTS_CBT_FLAG;
 
     krb5_auth_con_set_authdata_context(context, ctx->auth_context, ad_context);
-    code = krb5_mk_req_extended(context, &ctx->auth_context, mk_req_flags,
-                                NULL, k_cred, &ap_req);
+    if (context->runtime_reply != NULL && !(ctx->gss_flags & GSS_C_DCE_STYLE))
+        code = krb5int_mk_req_extended_checked(context, &ctx->auth_context,
+                                               mk_req_flags, NULL, k_cred,
+                                               &ap_req, check_ap_req_frame,
+                                               &frame);
+    else
+        code = krb5_mk_req_extended(context, &ctx->auth_context, mk_req_flags,
+                                    NULL, k_cred, &ap_req);
     krb5_auth_con_set_authdata_context(context, ctx->auth_context, NULL);
     krb5_free_checksum_contents(context, &cksum_struct.md5);
     krb5_free_data_contents(context, &cksum_struct.checksum_data);

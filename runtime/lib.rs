@@ -10,6 +10,7 @@ use std::{
 use zeroize::Zeroizing;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    FrameLimit { maximum: u64, observed: u64 },
     InvalidInput,
     InvalidState,
     PeerRejected(ErrorReply),
@@ -74,6 +75,9 @@ pub enum ConfigurationFault {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::FrameLimit { maximum, observed } => {
+                return write!(f, "Kerberos frame of {observed} bytes exceeds {maximum}");
+            }
             Self::InvalidInput => "Kerberos input is invalid",
             Self::InvalidState => "the Kerberos exchange is not in a state for this operation",
             Self::PeerRejected(_) => "the peer rejected the Kerberos exchange",
@@ -134,6 +138,8 @@ struct Status {
     input: i32,
     major: u32,
     minor: u32,
+    maximum: u64,
+    observed: u64,
 }
 struct Reply(NonNull<c_void>);
 impl Reply {
@@ -199,6 +205,7 @@ unsafe extern "C" {
         exchange: *mut c_void,
         data: *const c_void,
         len: usize,
+        maximum: u32,
         out: *mut Buffer,
         complete: *mut c_int,
         status: *mut Status,
@@ -286,6 +293,7 @@ fn check(code: i32, status: &Status, reply: &Reply, callback: &Callback) -> Resu
         4 => Error::InvalidState,
         5 => Error::DelegationUnavailable,
         6 => Error::Protection,
+        7 => Error::FrameLimit { maximum: status.maximum, observed: status.observed },
         0 => {
             let (mut exchange, mut error, mut len) = (0, 0, 0);
             let mut text = ptr::null();
@@ -483,6 +491,10 @@ impl Drop for Exchange {
 }
 impl Exchange {
     pub fn step(&mut self, input: &[u8]) -> Result<(Zeroizing<Vec<u8>>, bool)> {
+        self.step_at_limit(input, u32::MAX)
+    }
+
+    fn step_at_limit(&mut self, input: &[u8], maximum: u32) -> Result<(Zeroizing<Vec<u8>>, bool)> {
         let mut out = Buffer::default();
         let mut complete = 0;
         let mut status = Status::default();
@@ -492,6 +504,7 @@ impl Exchange {
                     self.native.as_ptr(),
                     input.as_ptr().cast(),
                     input.len(),
+                    maximum,
                     &mut out,
                     &mut complete,
                     &mut status,

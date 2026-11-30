@@ -1519,6 +1519,14 @@ krb5_error_code
 k5_asn1_full_encode(const void *rep, const struct atype_info *a,
                     krb5_data **code_out)
 {
+    return k5_asn1_full_encode_checked(rep, a, code_out, NULL, NULL);
+}
+
+krb5_error_code
+k5_asn1_full_encode_checked(const void *rep, const struct atype_info *a,
+                            krb5_data **code_out, k5_der_size_check check,
+                            void *arg)
+{
     krb5_error_code ret;
     asn1buf buf;
     krb5_data *d;
@@ -1535,6 +1543,12 @@ k5_asn1_full_encode(const void *rep, const struct atype_info *a,
     ret = encode_atype_and_tag(&buf, rep, a);
     if (ret)
         return ret;
+
+    if (check != NULL) {
+        ret = check(arg, buf.count);
+        if (ret)
+            return ret;
+    }
 
     /* Allocate space for the encoding. */
     bytes = malloc(buf.count + 1);

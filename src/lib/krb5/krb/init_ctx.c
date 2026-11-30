@@ -651,6 +651,8 @@ struct runtime_selection {
 };
 struct _krb5_runtime_reply {
     struct runtime_selection candidate, selected;
+    uint32_t frame_maximum;
+    uint64_t frame_observed;
 };
 
 static void
@@ -673,6 +675,8 @@ krb5_runtime_reply_clear(krb5_runtime_reply *reply)
     if (reply == NULL) return;
     clear_selection(&reply->candidate);
     clear_selection(&reply->selected);
+    reply->frame_maximum = 0;
+    reply->frame_observed = 0;
 }
 
 void KRB5_CALLCONV
@@ -691,6 +695,34 @@ krb5_runtime_reply_get(const krb5_runtime_reply *reply,
     *exchange = reply->selected.exchange;
     *error = reply->selected.error;
     *text = &reply->selected.text;
+    return TRUE;
+}
+
+void KRB5_CALLCONV
+krb5_runtime_frame_begin(krb5_runtime_reply *reply, uint32_t maximum)
+{
+    reply->frame_maximum = maximum;
+}
+
+krb5_error_code KRB5_CALLCONV
+krb5int_runtime_check_frame(krb5_context context, uint64_t measured)
+{
+    krb5_runtime_reply *r = context->runtime_reply;
+
+    if (measured <= r->frame_maximum)
+        return 0;
+    r->frame_observed = measured;
+    return KRB5KRB_ERR_FIELD_TOOLONG;
+}
+
+krb5_boolean KRB5_CALLCONV
+krb5_runtime_frame_failure(const krb5_runtime_reply *reply, uint64_t *maximum,
+                           uint64_t *observed)
+{
+    if (reply->frame_observed == 0)
+        return FALSE;
+    *maximum = reply->frame_maximum;
+    *observed = reply->frame_observed;
     return TRUE;
 }
 
