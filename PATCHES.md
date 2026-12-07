@@ -1,6 +1,6 @@
 # Boundless patches
 
-The `boundless` branch carries these patches on MIT krb5 1.22.2. Each is
+The `boundless` branch carries these patches on MIT krb5 1.22.3. Each is
 required by Boundless's private Kerberos runtime (`runtime/`): Execution-owned
 credentials in memory, and KDC traffic only through the caller's transport,
 which authorizes every KDC as Access does.
@@ -98,7 +98,7 @@ checks announced KDC lengths against body_read_maximum_bytes before allocation.
 
 `krb5_get_init_creds_keytab` retries a failed acquisition against the primary
 KDC "if the reply did not come from the primary kdc", but upstream tests
-`!k5_kdclist_any_replicas` (gic_keytab.c:316 at 1.22.2, unchanged on master),
+`!k5_kdclist_any_replicas` (gic_keytab.c:316 at 1.22.2 and 1.22.3, unchanged on master),
 a predicate `locate_kdc.c:971-1010` defines positively; the password path
 (`get_in_tkt.c:2031-2037`) retries on the positive test. A runtime context's
 exclusive transport returns before KDC location (`sendto_kdc.c:468-480`), so
@@ -147,3 +147,32 @@ a token. The default Step still uses `u32::MAX`.
   fixture exercises mutual authentication, the cached service ticket,
   integrity and confidentiality in both directions, replay rejection and MIC
   against an owned MIT KDC.
+
+## Rebuild on 1.22.3
+
+The patches were replayed with `git cherry-pick -x` onto `krb5-1.22.3-final`
+and merged with `-s ours` into the previous `boundless`, so earlier pins stay
+reachable. None conflicted.
+
+Dropped: "Preserve string pointer constness with current glibc"
+(`1b1531fb3`). Upstream `ce43a13c1`, in 1.22.3, makes the same `strchr`
+results const in `expand_path.c` and `locate_kdc.c`.
+
+Security fixes in 1.22.3 that the private runtime reaches, checked present in
+this tree after the replay:
+
+- `67b499d63` restores the mechListMIC decode check in `get_negTokenResp`
+  (`spnego_mech.c`). The SPNEGO initiator parses the acceptor's reply here
+  (HTTP Negotiate).
+- `205832663` (CVE-2026-119079) counts and validates SEQUENCE OF elements
+  before allocating in `decode_sequence_of` (`asn1_encode.c`). The AP-REQ
+  size check above changes only the encoder in the same file.
+- `50f585545` refuses a KDC reply shorter than two bytes before the V4 check
+  (`init_creds_validate_reply`, `get_in_tkt.c`). Its test
+  `t_init_creds_step` runs with the library tests.
+
+`8eab51642` guards the FILE keytab reader. The runtime imports keytab bytes
+through `krb5_kt_import_memory`, whose own bounded parser it does not use.
+
+The keytab retry inversion above is a genuine upstream defect; an upstream
+report is drafted and awaits the owner.
