@@ -1,6 +1,6 @@
 [package]
 name = "boundless-kerberos"
-version = "1.22.3"
+version = "1.22.5"
 edition = "2024"
 license-file = "NOTICE"
 links = "boundless_kerberos"

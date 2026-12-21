@@ -1,6 +1,6 @@
 # Boundless patches
 
-The `boundless` branch carries these patches on MIT krb5 1.22.3. Each is
+The `boundless` branch carries these patches on MIT krb5 1.22.5. Each is
 required by Boundless's private Kerberos runtime (`runtime/`): Execution-owned
 credentials in memory, and KDC traffic only through the caller's transport,
 which authorizes every KDC as Access does.
@@ -14,7 +14,10 @@ returns promote it; the acceptor-error branch selects before deleting its
 context. Every selected nonzero status reaches the runtime return without a
 further exchange or code change. The exclusive send boundary discards a TGS
 candidate before each exchange, so a consumed retry cannot become a later
-local error's evidence. Zero statuses continue MIT's loop and are never selected.
+local error's evidence. Every select and offer site passes upstream's
+converted status (`k5_protocol_err_to_code`, 1.22.4), which is never zero: a
+wire code of 0 or above `KRB_ERR_MAX` is the peer's refusal with status
+`KRB5KRB_ERR_GENERIC` and its wire code.
 
 The opaque reply slot lives outside native credentials and contexts. Context
 copies borrow it; selection moves the code and e-text without allocating and
@@ -28,7 +31,8 @@ offers have typed errors; Display includes no peer text.
 Regression evidence is in `runtime/reply_tests.rs`: final AS refusal surviving
 failed credential destruction; PREAUTH_REQUIRED followed by local failure;
 saved preauth fallback; TGS retry selection and candidate discard; acceptor
-refusal surviving context deletion; zero and wrapping statuses; typed inputs,
+refusal surviving context deletion; codes outside the protocol range (AS,
+acceptor, a consumed and a final TGS reply); typed inputs,
 offers and state; cross-call clearing; fixed Display. The existing final-keytab
 refusal test in `runtime/keytab_retry_tests.rs` keeps its one-exchange assertion
 and now checks the selected AS reply. The raw-context replica tests stay intact.
@@ -96,6 +100,11 @@ checks announced KDC lengths against body_read_maximum_bytes before allocation.
 
 ## Keytab acquisition retries the primary only after a replica (#358)
 
+Retired by 1.22.4: upstream `e60ee1e5b` (from `362121cf2`, ticket 9314) makes
+the same one-line change, and the fork no longer changes `gic_keytab.c`. The
+regressions below stay; they check the one-exchange result the exclusive
+transport relies on. The record of the defect follows.
+
 `krb5_get_init_creds_keytab` retries a failed acquisition against the primary
 KDC "if the reply did not come from the primary kdc", but upstream tests
 `!k5_kdclist_any_replicas` (gic_keytab.c:316 at 1.22.2 and 1.22.3, unchanged on master),
@@ -148,6 +157,56 @@ a token. The default Step still uses `u32::MAX`.
   integrity and confidentiality in both directions, replay rejection and MIC
   against an owned MIT KDC.
 
+## Rebuild on 1.22.5
+
+The first-parent commits of the 1.22.3 `boundless` were replayed with
+`git cherry-pick -x` onto `krb5-1.22.5-final` and merged with `-s ours` into
+the previous `boundless`, so earlier pins stay reachable.
+
+- Retired: the `gic_keytab.c` change of "Keytab acquisition retries the
+  primary only after a replica"; 1.22.4 carries it (above). Its commit now
+  adds only the runtime regressions.
+- Conflict: "Carry engine-selected Kerberos refusals through runtime
+  ownership" met 1.22.4 `f6a6a2ae5` (ticket 9310), which converts every
+  received KRB-ERROR code through `k5_protocol_err_to_code`: 0 and codes
+  above 127 become `KRB5KRB_ERR_GENERIC`. The AS give-up, AS retry and AP
+  selections take the converted status, and the AS cleanup compares with it.
+  TGS already offered upstream's converted `retval`. `move_selection`'s
+  zero-status guard is removed: no site passes zero any more.
+  Effect by exchange: on AS, only the wire code 1765328384, whose sum with the
+  table base was 0, changes: 1.22.3 continued the loop on it; now it is
+  selected when MIT gives up. On AP, codes 0 and 1765328384 failed locally
+  with status 0; now they are selected acceptor refusals. On TGS, 1765328384
+  was not offered; now it is offered like every other reply and selected only
+  when it ends the exchange. Other codes keep their selection; only the
+  native status value changes. Regressions in `runtime/reply_tests.rs`.
+- Every other commit applied unchanged.
+
+1.22.4 and 1.22.5 changes the runtime links and that can change what Boundless
+observes, checked present in this tree:
+
+- `d04a0fbab` (ticket 9312): `g_seqstate_check` empties the replay window
+  instead of an undefined shift after a sequence gap of 63 or more. The
+  runtime reaches it through unwrap and MIC verification. The gap token's
+  major status is unchanged and the runtime already refuses any
+  non-complete major; replay detection after such a gap is now defined.
+  Upstream's `t_seqstate` case covers it.
+- `f6a6a2ae5`: above.
+- `8773417d0` limits quadratic work walking a realm tree on the cross-realm
+  TGS path.
+
+Linked but not established as exercised by the runtime: `5e6636d8c` (MIC with
+IOV), `b8e754044` (recursive authdata lookup). `a96beba39` (SPNEGO mechTypes
+limit) is on the acceptor path; the runtime only initiates. Keytab reader
+fixes `8a73d25ec` and `f4e9983f8` are in the FILE keytab; the runtime imports
+through `krb5_kt_import_memory`. KDC, kadmin and kpasswd fixes reach only the
+owned test KDC.
+
+Native advisories, checked by hand on 2026-12-21: the OSV records for MIT
+krb5 name 1.22.3 or 1.22.4 as their fixed release; none affects 1.22.5.
+
+Validation: recorded with the Boundless pin commit.
+
 ## Rebuild on 1.22.3
 
 The patches were replayed with `git cherry-pick -x` onto `krb5-1.22.3-final`
@@ -174,5 +233,4 @@ this tree after the replay:
 `8eab51642` guards the FILE keytab reader. The runtime imports keytab bytes
 through `krb5_kt_import_memory`, whose own bounded parser it does not use.
 
-The keytab retry inversion above is a genuine upstream defect; an upstream
-report is drafted and awaits the owner.
+The keytab retry inversion above was fixed upstream in 1.22.4 (ticket 9314).
