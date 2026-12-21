@@ -102,6 +102,48 @@ fn a_consumed_tgs_retry_selects_the_final_reply() {
     assert_eq!(count.get(), 2);
 }
 #[test]
+fn a_consumed_tgs_reply_outside_the_protocol_range_leaves_the_final_reply() {
+    let cache = ccache(&["krbtgt/TEST@TEST"]);
+    let (credential, count) = scripted(
+        Source::Ccache(&cache),
+        vec![krb_error(OUT_OF_RANGE, None, None), krb_error(12, None, None)],
+    );
+    let result = credential
+        .unwrap()
+        .exchange("host/a.test@TEST")
+        .unwrap()
+        .step(&[]);
+    peer(
+        result.err().unwrap(),
+        12,
+        ReplyExchange::Tgs {
+            realm: (*b"TEST").into(),
+        },
+    );
+    assert_eq!(count.get(), 2);
+}
+#[test]
+fn a_final_tgs_reply_outside_the_protocol_range_is_selected() {
+    let cache = ccache(&["krbtgt/TEST@TEST"]);
+    let (credential, count) = scripted(
+        Source::Ccache(&cache),
+        vec![krb_error(7, None, None), krb_error(OUT_OF_RANGE, None, None)],
+    );
+    let result = credential
+        .unwrap()
+        .exchange("host/a.test@TEST")
+        .unwrap()
+        .step(&[]);
+    peer(
+        result.err().unwrap(),
+        OUT_OF_RANGE as i32,
+        ReplyExchange::Tgs {
+            realm: (*b"TEST").into(),
+        },
+    );
+    assert_eq!(count.get(), 2);
+}
+#[test]
 fn a_consumed_tgs_reply_is_not_promoted_for_a_later_local_failure() {
     let cache = ccache(&["krbtgt/TEST@TEST"]);
     let (credential, count) = scripted(
@@ -147,23 +189,32 @@ fn an_acceptor_refusal_survives_its_context_deletion() {
         ReplyExchange::Ap,
     );
 }
+/// 1765328384 is the one wire code whose sum with the error-table base is 0;
+/// MIT converts it, like 0 and every code above 127, to KRB5KRB_ERR_GENERIC.
+const OUT_OF_RANGE: u32 = 1765328384;
 #[test]
-fn an_as_status_that_wraps_to_zero_is_not_selected() {
+fn an_as_code_outside_the_protocol_range_is_the_kdcs_refusal() {
     let (result, count) = scripted(
         password(),
-        vec![krb_error(1765328384, Some(b"first"), None), vec![0; 8]],
+        vec![krb_error(OUT_OF_RANGE, Some(b"first"), None), vec![0; 8]],
     );
-    assert_eq!(result.err(), Some(Error::Native(BASE + 40)));
-    assert_eq!(count.get(), 2);
+    peer(
+        result.err().unwrap(),
+        OUT_OF_RANGE as i32,
+        ReplyExchange::As {
+            realm: (*b"TEST").into(),
+        },
+    );
+    assert_eq!(count.get(), 1);
 }
 #[test]
-fn an_acceptor_error_code_that_is_zero_or_wraps_to_zero_is_not_a_refusal() {
-    for code in [0, 1765328384] {
+fn an_acceptor_error_code_outside_the_protocol_range_is_a_refusal() {
+    for code in [0, OUT_OF_RANGE] {
         let credential = local_credential(&ccache(&["host/a.test@TEST"]));
         let mut exchange = credential.exchange("host/a.test@TEST").unwrap();
         assert!(!exchange.step(&[]).unwrap().0.is_empty());
         let result = exchange.step(&gss_error_token(krb_error(code, None, None)));
-        local_failure(&result);
+        peer(result.unwrap_err(), code as i32, ReplyExchange::Ap);
     }
 }
 #[test]

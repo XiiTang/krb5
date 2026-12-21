@@ -730,8 +730,6 @@ static void
 move_selection(struct runtime_selection *s, krb5_runtime_exchange exchange,
                  krb5_error *err, krb5_error_code status)
 {
-    /* A zero status continues the engine's loop, even if the wire code wrapped. */
-    if (status == 0) return;
     clear_selection(s);
     s->present = TRUE;
     s->exchange = exchange;
