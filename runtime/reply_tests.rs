@@ -106,7 +106,10 @@ fn a_consumed_tgs_reply_outside_the_protocol_range_leaves_the_final_reply() {
     let cache = ccache(&["krbtgt/TEST@TEST"]);
     let (credential, count) = scripted(
         Source::Ccache(&cache),
-        vec![krb_error(OUT_OF_RANGE, None, None), krb_error(12, None, None)],
+        vec![
+            krb_error(OUT_OF_RANGE, None, None),
+            krb_error(12, None, None),
+        ],
     );
     let result = credential
         .unwrap()
@@ -127,7 +130,10 @@ fn a_final_tgs_reply_outside_the_protocol_range_is_selected() {
     let cache = ccache(&["krbtgt/TEST@TEST"]);
     let (credential, count) = scripted(
         Source::Ccache(&cache),
-        vec![krb_error(7, None, None), krb_error(OUT_OF_RANGE, None, None)],
+        vec![
+            krb_error(7, None, None),
+            krb_error(OUT_OF_RANGE, None, None),
+        ],
     );
     let result = credential
         .unwrap()
