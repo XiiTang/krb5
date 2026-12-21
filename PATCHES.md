@@ -207,18 +207,6 @@ fixes `8a73d25ec` and `f4e9983f8` are in the FILE keytab; the runtime imports
 through `krb5_kt_import_memory`. KDC, kadmin and kpasswd fixes reach only the
 owned test KDC.
 
-Native advisories, checked by hand on 2026-12-21. MIT's advisory list ends
-at MITKRB5-SA-2026-001, fixed in 1.22.3. Every OSV record and NVD entry for
-MIT krb5 is fixed in 1.22.3 or 1.22.4, or, for CVE-2026-155441 (kpasswd
-invalid free in 1.22.4), by `fa05f40ba` in 1.22.5. The NVD entries that name
-no fixed release are fixed in 1.22.3, by commits carrying `version_fixed:
-1.22.3` and contained in every release since: CVE-2026-119079
-(`205832663`, `decode_sequence_of` counts and checks elements before
-allocating; the runtime decodes KDC replies with it), CVE-2026-11850
-(`974a88757`, LDAP KDB plugin), CVE-2026-107708 (`a88a18caf`, KDC PAC) and
-CVE-2026-112314 to -112323 (GSS-RPC, kadmin and KDB keytab); none but the
-first is on the runtime's client path.
-
 Validation: recorded with the Boundless pin commit.
 
 ## Rebuild on 1.22.3
@@ -230,21 +218,5 @@ reachable. None conflicted.
 Dropped: "Preserve string pointer constness with current glibc"
 (`1b1531fb3`). Upstream `ce43a13c1`, in 1.22.3, makes the same `strchr`
 results const in `expand_path.c` and `locate_kdc.c`.
-
-Security fixes in 1.22.3 that the private runtime reaches, checked present in
-this tree after the replay:
-
-- `67b499d63` restores the mechListMIC decode check in `get_negTokenResp`
-  (`spnego_mech.c`). The SPNEGO initiator parses the acceptor's reply here
-  (HTTP Negotiate).
-- `205832663` (CVE-2026-119079) counts and validates SEQUENCE OF elements
-  before allocating in `decode_sequence_of` (`asn1_encode.c`). The AP-REQ
-  size check above changes only the encoder in the same file.
-- `50f585545` refuses a KDC reply shorter than two bytes before the V4 check
-  (`init_creds_validate_reply`, `get_in_tkt.c`). Its test
-  `t_init_creds_step` runs with the library tests.
-
-`8eab51642` guards the FILE keytab reader. The runtime imports keytab bytes
-through `krb5_kt_import_memory`, whose own bounded parser it does not use.
 
 The keytab retry inversion above was fixed upstream in 1.22.4 (ticket 9314).
