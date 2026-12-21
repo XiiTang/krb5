@@ -83,9 +83,11 @@ Regressions, `runtime/reply_tests.rs`:
 the exchange failed only at completion with a native status) and
 `a_peer_token_gss_refuses_keeps_its_major_status` (a token that is not an
 AP-REP is `Error::Gss` with routine `GSS_S_DEFECTIVE_TOKEN`; before,
-`Native(EPROTO)`). The tests that a consumed or zero KRB-ERROR is not
-promoted to a refusal now accept either local answer, `Error::Native` or
-`Error::Gss`, since a failed GSS-API call now carries its statuses.
+`Native(EPROTO)`). The test that a consumed KRB-ERROR is not promoted to a
+refusal accepts either local answer, `Error::Native` or `Error::Gss`, since a
+failed GSS-API call carries its statuses. A zero KRB-ERROR code is no longer a
+local failure: since the 1.22.5 rebuild it converts to a nonzero status and is
+selected like any other code (below).
 Boundless's real-KDC tests drive BAD_SIG and DEFECTIVE_TOKEN through unwrap.
 
 ## KDC reply capacity (W11d)
@@ -192,18 +194,29 @@ observes, checked present in this tree:
   non-complete major; replay detection after such a gap is now defined.
   Upstream's `t_seqstate` case covers it.
 - `f6a6a2ae5`: above.
-- `8773417d0` limits quadratic work walking a realm tree on the cross-realm
-  TGS path.
 
 Linked but not established as exercised by the runtime: `5e6636d8c` (MIC with
-IOV), `b8e754044` (recursive authdata lookup). `a96beba39` (SPNEGO mechTypes
+IOV), `b8e754044` (recursive authdata lookup). `8773417d0` limits the
+hierarchical walk in `krb5_walk_realm_tree`, which only transited-realm
+checks of a received ticket call (`chk_trans.c`, from `rd_req_dec.c` and
+`srv_dec_tkt.c`); the runtime's TGS client takes its path from
+`k5_client_realm_path`, which does not walk the hierarchy. `a96beba39` (SPNEGO mechTypes
 limit) is on the acceptor path; the runtime only initiates. Keytab reader
 fixes `8a73d25ec` and `f4e9983f8` are in the FILE keytab; the runtime imports
 through `krb5_kt_import_memory`. KDC, kadmin and kpasswd fixes reach only the
 owned test KDC.
 
-Native advisories, checked by hand on 2026-12-21: the OSV records for MIT
-krb5 name 1.22.3 or 1.22.4 as their fixed release; none affects 1.22.5.
+Native advisories, checked by hand on 2026-12-21. MIT's advisory list ends
+at MITKRB5-SA-2026-001, fixed in 1.22.3. The OSV records and the NVD entries
+naming a fixed release name 1.22.3 or 1.22.4; CVE-2026-155441 (kpasswd invalid
+free in 1.22.4) is fixed by `fa05f40ba` in 1.22.5. NVD entries naming no fixed
+release: CVE-2026-11850 (LDAP KDB plugin), CVE-2026-112314 to -112323
+(GSS-RPC, kadmin and KDB keytab) and CVE-2026-107708 (KDC PAC) are outside the
+runtime's client path. CVE-2026-119079 (`decode_sequence_of` grows its array
+one element at a time; reported against the KDC) is in the shared ASN.1
+decoder the runtime uses for KDC replies; no krb5 release changes it, so this
+rebuild leaves it as 1.22.3 had it, bounded by the caller's KDC reply
+ceiling.
 
 Validation: recorded with the Boundless pin commit.
 
