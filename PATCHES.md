@@ -208,16 +208,16 @@ through `krb5_kt_import_memory`. KDC, kadmin and kpasswd fixes reach only the
 owned test KDC.
 
 Native advisories, checked by hand on 2026-12-21. MIT's advisory list ends
-at MITKRB5-SA-2026-001, fixed in 1.22.3. The OSV records and the NVD entries
-naming a fixed release name 1.22.3 or 1.22.4; CVE-2026-155441 (kpasswd invalid
-free in 1.22.4) is fixed by `fa05f40ba` in 1.22.5. NVD entries naming no fixed
-release: CVE-2026-11850 (LDAP KDB plugin), CVE-2026-112314 to -112323
-(GSS-RPC, kadmin and KDB keytab) and CVE-2026-107708 (KDC PAC) are outside the
-runtime's client path. CVE-2026-119079 (`decode_sequence_of` grows its array
-one element at a time; reported against the KDC) is in the shared ASN.1
-decoder the runtime uses for KDC replies; no krb5 release changes it, so this
-rebuild leaves it as 1.22.3 had it, bounded by the caller's KDC reply
-ceiling.
+at MITKRB5-SA-2026-001, fixed in 1.22.3. Every OSV record and NVD entry for
+MIT krb5 is fixed in 1.22.3 or 1.22.4, or, for CVE-2026-155441 (kpasswd
+invalid free in 1.22.4), by `fa05f40ba` in 1.22.5. The NVD entries that name
+no fixed release are fixed in 1.22.3, by commits carrying `version_fixed:
+1.22.3` and contained in every release since: CVE-2026-119079
+(`205832663`, `decode_sequence_of` counts and checks elements before
+allocating; the runtime decodes KDC replies with it), CVE-2026-11850
+(`974a88757`, LDAP KDB plugin), CVE-2026-107708 (`a88a18caf`, KDC PAC) and
+CVE-2026-112314 to -112323 (GSS-RPC, kadmin and KDB keytab); none but the
+first is on the runtime's client path.
 
 Validation: recorded with the Boundless pin commit.
 
