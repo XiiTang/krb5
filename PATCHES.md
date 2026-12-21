@@ -197,10 +197,11 @@ observes, checked present in this tree:
 
 Linked but not established as exercised by the runtime: `5e6636d8c` (MIC with
 IOV), `b8e754044` (recursive authdata lookup). `8773417d0` limits the
-hierarchical walk in `krb5_walk_realm_tree`, which only transited-realm
-checks of a received ticket call (`chk_trans.c`, from `rd_req_dec.c` and
-`srv_dec_tkt.c`); the runtime's TGS client takes its path from
-`k5_client_realm_path`, which does not walk the hierarchy. `a96beba39` (SPNEGO mechTypes
+hierarchical walk in `krb5_walk_realm_tree`. Its callers are the KDC's TGS
+handling (`do_tgs_req.c`) and, in the library, transited-realm checks of a
+received ticket (`chk_trans.c`, from `rd_req_dec.c` and `srv_dec_tkt.c`); the
+runtime's TGS client takes its path from `k5_client_realm_path`, which does
+not walk the hierarchy. `a96beba39` (SPNEGO mechTypes
 limit) is on the acceptor path; the runtime only initiates. Keytab reader
 fixes `8a73d25ec` and `f4e9983f8` are in the FILE keytab; the runtime imports
 through `krb5_kt_import_memory`. KDC, kadmin and kpasswd fixes reach only the
