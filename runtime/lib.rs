@@ -771,7 +771,9 @@ fn offer(layer: SecurityLayer, offer: &[u8]) -> std::result::Result<(u8, u32), O
     if offer[0] & selected == 0 {
         return Err(OfferFault::Unoffered(layer));
     }
-    if (offer[0] & 6 == 0 && maximum != 0) || (layer != SecurityLayer::AuthOnly && maximum == 0) {
+    // Java advertises its receive buffer even with auth alone. No layer
+    // consumes that maximum and our selection still sends a zero size.
+    if layer != SecurityLayer::AuthOnly && maximum == 0 {
         return Err(OfferFault::Size);
     }
     Ok((selected, maximum))

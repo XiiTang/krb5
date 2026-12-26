@@ -311,6 +311,13 @@ fn a_later_call_never_reads_an_earlier_selection() {
 }
 #[test]
 fn security_layer_offers_are_typed() {
+    for (bytes, maximum) in [
+        ([1, 0, 0, 0], 0),
+        ([1, 1, 0, 0], 65536),
+        ([3, 1, 0, 0], 65536),
+    ] {
+        assert_eq!(offer(SecurityLayer::AuthOnly, &bytes), Ok((1, maximum)));
+    }
     for (layer, bytes, error) in [
         (
             SecurityLayer::Integrity,
@@ -323,9 +330,14 @@ fn security_layer_offers_are_typed() {
             OfferFault::Unoffered(SecurityLayer::Integrity),
         ),
         (
-            SecurityLayer::AuthOnly,
-            &b"\x01\0\0\x01"[..],
+            SecurityLayer::Confidentiality,
+            &b"\x04\0\0\0"[..],
             OfferFault::Size,
+        ),
+        (
+            SecurityLayer::AuthOnly,
+            &b"\x02\x01\0\0"[..],
+            OfferFault::Unoffered(SecurityLayer::AuthOnly),
         ),
         (
             SecurityLayer::AuthOnly,

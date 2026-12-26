@@ -220,3 +220,16 @@ Dropped: "Preserve string pointer constness with current glibc"
 results const in `expand_path.c` and `locate_kdc.c`.
 
 The keytab retry inversion above was fixed upstream in 1.22.4 (ticket 9314).
+
+## Auth-only SASL offers (Boundless #3214)
+
+The private SASL client previously rejected the JDK provider's default
+65536-byte receive size when only authentication was offered. MIT has no
+such SASL policy. After unwrap and the length and layer checks, accept this
+unused size for auth-only. Still send zero, never change the selected layer,
+and retain the nonzero and wrap-limit checks for protected traffic.
+security_layer_offers_are_typed checks the JDK case, zero, mixed offers,
+missing layers, short offers and both protected zero sizes. Boundless uses
+SaslExchange::step across its SASL GSSAPI drivers, including Kafka. Only
+this rejection changes. Cancellation, timeout, retry and close stay with
+their existing owners. Reassess if the JDK or the SASL owner changes.
