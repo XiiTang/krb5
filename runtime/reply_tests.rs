@@ -413,3 +413,77 @@ fn counted_ap_req_refuses_before_the_bridge_copies_direct_and_spnego_steps() {
         assert!(!fitting.step(&[]).unwrap().0.is_empty());
     }
 }
+
+/// A single AS-REP without a preauthentication exchange. The ticket is
+/// opaque and the encrypted reply has a valid shape but fails integrity.
+fn unreadable_as_reply() -> Vec<u8> {
+    let realm = || der(0x1b, b"TEST");
+    let principal = |kind, names: &[&[u8]]| {
+        let names = names
+            .iter()
+            .flat_map(|name| der(0x1b, name))
+            .collect::<Vec<_>>();
+        der(
+            0x30,
+            &[explicit(0, integer(kind)), explicit(1, der(0x30, &names))].concat(),
+        )
+    };
+    let encrypted = || {
+        der(
+            0x30,
+            &[
+                explicit(0, integer(18)),
+                explicit(1, integer(1)),
+                explicit(2, der(4, &[0; 64])),
+            ]
+            .concat(),
+        )
+    };
+    let ticket = der(
+        0x61,
+        &der(
+            0x30,
+            &[
+                explicit(0, integer(5)),
+                explicit(1, realm()),
+                explicit(2, principal(2, &[b"krbtgt", b"TEST"])),
+                explicit(3, encrypted()),
+            ]
+            .concat(),
+        ),
+    );
+    der(
+        0x6b,
+        &der(
+            0x30,
+            &[
+                explicit(0, integer(5)),
+                explicit(1, integer(11)),
+                explicit(3, realm()),
+                explicit(4, principal(1, &[b"user"])),
+                explicit(5, ticket),
+                explicit(6, encrypted()),
+            ]
+            .concat(),
+        ),
+    )
+}
+
+#[test]
+fn as_reply_decryption_is_distinct_from_a_selected_error_of_the_same_number() {
+    let (result, count) = scripted(password(), vec![unreadable_as_reply()]);
+    assert_eq!(result.err(), Some(Error::AsReplyDecryption));
+    assert_eq!(count.get(), 1);
+    let (result, count) = acquire(vec![Ok(unreadable_as_reply())]);
+    assert_eq!(result.err(), Some(Error::AsReplyDecryption));
+    assert_eq!(count, 1);
+    let (result, count) = scripted(password(), vec![krb_error(31, None, None)]);
+    peer(
+        result.err().unwrap(),
+        31,
+        ReplyExchange::As {
+            realm: (*b"TEST").into(),
+        },
+    );
+    assert_eq!(count.get(), 1);
+}

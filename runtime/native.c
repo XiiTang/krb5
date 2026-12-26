@@ -177,6 +177,9 @@ int32_t imk_credential_new(const char *principal, const char *realm,
             ret = krb5_get_init_creds_password(c->context, &ticket, c->principal, password,
                                                NULL, NULL, 0, NULL, options);
         }
+        if (ret == KRB5KRB_AP_ERR_BAD_INTEGRITY &&
+            krb5_runtime_as_decryption_failed(reply))
+            kind = IMK_STATUS_AS_DECRYPTION;
         if (ret) goto done;
         ret = krb5_cc_new_unique(c->context, "MEMORY", NULL, &c->cache);
         if (ret) goto done;

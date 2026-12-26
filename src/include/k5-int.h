@@ -2452,6 +2452,7 @@ void
 k5_print_addr_port(const struct sockaddr *sa, char *buf, size_t len);
 
 /* Runtime-only engine decisions; a raw/default context has no reply slot. */
+void k5_runtime_as_decryption_failed(krb5_context);
 void k5_runtime_reply_select(krb5_context, krb5_runtime_exchange,
                              krb5_error *, krb5_error_code);
 void k5_runtime_reply_offer(krb5_context, krb5_error *, krb5_error_code);

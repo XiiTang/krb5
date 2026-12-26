@@ -651,6 +651,7 @@ struct runtime_selection {
 };
 struct _krb5_runtime_reply {
     struct runtime_selection candidate, selected;
+    krb5_boolean as_decryption_failed;
     uint32_t frame_maximum;
     uint64_t frame_observed;
 };
@@ -675,8 +676,23 @@ krb5_runtime_reply_clear(krb5_runtime_reply *reply)
     if (reply == NULL) return;
     clear_selection(&reply->candidate);
     clear_selection(&reply->selected);
+    reply->as_decryption_failed = FALSE;
     reply->frame_maximum = 0;
     reply->frame_observed = 0;
+}
+
+void
+k5_runtime_as_decryption_failed(krb5_context context)
+{
+    if (context->runtime_reply != NULL)
+        context->runtime_reply->as_decryption_failed = TRUE;
+}
+
+krb5_boolean KRB5_CALLCONV
+krb5_runtime_as_decryption_failed(const krb5_runtime_reply *reply)
+{
+    return reply != NULL && !reply->selected.present &&
+        reply->as_decryption_failed;
 }
 
 void KRB5_CALLCONV
@@ -769,6 +785,8 @@ k5_runtime_reply_promote(krb5_context context, krb5_error_code status)
 void
 k5_runtime_reply_discard_candidate(krb5_context context)
 {
-    if (context->runtime_reply != NULL)
+    if (context->runtime_reply != NULL) {
+        context->runtime_reply->as_decryption_failed = FALSE;
         clear_selection(&context->runtime_reply->candidate);
+    }
 }

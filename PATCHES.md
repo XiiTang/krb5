@@ -233,3 +233,21 @@ missing layers, short offers and both protected zero sizes. Boundless uses
 SaslExchange::step across its SASL GSSAPI drivers, including Kafka. Only
 this rejection changes. Cancellation, timeout, retry and close stay with
 their existing owners. Reassess if the JDK or the SASL owner changes.
+
+## Initial reply decryption (Boundless #3115)
+
+MIT 1.22.5 returns BAD_INTEGRITY from several operations. Boundless's
+Kerberos worker needs to identify the final AS reply decryption failure
+without inferring a bad password or inventing a KRB-ERROR. Mark only the
+last krb5_kdc_rep_decrypt_proc in decrypt_as_reply in the private reply
+slot. Clear the mark before another exchange or operation. A selected
+KRB-ERROR still takes precedence. The credential wrapper reports the
+specific failure only with that mark and the matching native status.
+Upstream's preauth-key fallback, acquisition retries, error returns, KDC
+transport, cancellation, timeout and close paths do not change.
+
+as_reply_decryption_is_distinct_from_a_selected_error_of_the_same_number
+checks undecipherable AS replies for password and keytab and an actual AS
+refusal 31. a_saved_preauth_failure_is_selected_after_its_fallback_fails
+covers refusal 24. Recheck the final attempt and slot lifetime at every
+MIT upgrade, and retire this marker if MIT supplies equivalent evidence.

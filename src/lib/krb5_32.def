@@ -535,3 +535,4 @@ EXPORTS
     krb5_cc_runtime_store_limit @492
     krb5_runtime_frame_begin @493
     krb5_runtime_frame_failure @494
+    krb5_runtime_as_decryption_failed @495

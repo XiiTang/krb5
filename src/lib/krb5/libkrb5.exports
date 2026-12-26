@@ -676,3 +676,4 @@ krb5_runtime_frame_begin
 krb5_runtime_frame_failure
 krb5int_mk_req_extended_checked
 krb5int_runtime_check_frame
+krb5_runtime_as_decryption_failed

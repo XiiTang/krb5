@@ -8626,6 +8626,8 @@ krb5_error_code KRB5_CALLCONV
 krb5_runtime_reply_new(krb5_runtime_reply **out);
 void KRB5_CALLCONV krb5_runtime_reply_free(krb5_runtime_reply *reply);
 void KRB5_CALLCONV krb5_runtime_reply_clear(krb5_runtime_reply *reply);
+krb5_boolean KRB5_CALLCONV
+krb5_runtime_as_decryption_failed(const krb5_runtime_reply *reply);
 /* The selected reply's text view lasts until clear or free. */
 krb5_boolean KRB5_CALLCONV
 krb5_runtime_reply_get(const krb5_runtime_reply *reply,

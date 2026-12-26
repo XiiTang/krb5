@@ -127,6 +127,9 @@ decrypt_as_reply(krb5_context context, krb5_init_creds_context ctx,
     if (ret)
         return ret;
     ret = krb5_kdc_rep_decrypt_proc(context, &key, NULL, ctx->reply);
+    /* Only this attempt is final. A failed preauth key above can recover. */
+    if (ret == KRB5KRB_AP_ERR_BAD_INTEGRITY)
+        k5_runtime_as_decryption_failed(context);
     if (ret) {
         krb5_free_keyblock_contents(context, &key);
         return ret;

@@ -33,6 +33,8 @@ pub enum Error {
     /// A peer's protected message has another protection (confidentiality
     /// or quality of protection) than the one negotiated.
     Protection,
+    /// The final attempt to decrypt the AS reply failed its integrity check.
+    AsReplyDecryption,
     Native(i32),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +99,7 @@ impl std::fmt::Display for Error {
                 "the requested Kerberos delegation could not be obtained"
             }
             Self::Protection => "the peer's message does not have the negotiated protection",
+            Self::AsReplyDecryption => "the Kerberos AS reply could not be decrypted",
             Self::Native(code) => {
                 return write!(f, "Kerberos operation failed with native status {code}");
             }
@@ -314,6 +317,7 @@ fn check(code: i32, status: &Status, reply: &Reply, callback: &Callback) -> Resu
         4 => Error::InvalidState,
         5 => Error::DelegationUnavailable,
         6 => Error::Protection,
+        8 => Error::AsReplyDecryption,
         7 => Error::FrameLimit {
             maximum: status.maximum,
             observed: status.observed,
