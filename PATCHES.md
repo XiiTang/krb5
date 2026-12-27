@@ -5,6 +5,23 @@ required by Boundless's private Kerberos runtime (`runtime/`): Execution-owned
 credentials in memory, and KDC traffic only through the caller's transport,
 which authorizes every KDC as Access does.
 
+## Initial ticket expiry at a new login
+
+Boundless kerberos/worker.rs checks Credential::initial_ticket_expired
+when opening another exchange. The exclusive KDC transport disables MIT's
+automatic refresh. Keep the issued end time before freeing the initial
+ticket and read the acquiring context's clock, including its KDC offset.
+Match get_creds.c's strict unsigned ts_after comparison. Do not consult
+the clock for an imported cache. Return clock errors directly, without
+consulting a previous exchange's reply. No change to MIT renewal, I/O,
+retry, cancellation or destruction. Exchanges retain their credential by Rc.
+
+Regression coverage: the_initial_ticket_uses_mit_time_and_preserves_clock_errors,
+runtime/test_interop.c (acquired and imported), and Boundless's
+new_logins_reacquire_only_expired_initial_tickets against an owned KDC.
+Retire when the private runtime can query this lifetime from upstream
+without a retained timestamp or no longer shares initial credentials.
+
 ## Engine-selected KDC and acceptor refusals and typed runtime failures
 
 W5-D12 (part of #67) distinguishes a peer's actual terminal KRB-ERROR from a

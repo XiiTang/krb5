@@ -11,6 +11,8 @@
 struct imk_credential {
     krb5_context context;
     krb5_ccache cache;
+    int acquired;
+    krb5_timestamp endtime;
     krb5_principal principal;
     gss_cred_id_t handle;
     imk_transport transport;
@@ -103,6 +105,19 @@ static krb5_error_code transport(krb5_context ctx, void *data,
     imk_buffer_free(&bytes);
     return ret;
 }
+/* Imported caches have no initial acquisition to repeat. */
+int32_t imk_initial_ticket_times(imk_credential *c, uint32_t *now, uint32_t *end) {
+    krb5_timestamp t;
+    krb5_error_code ret;
+    *now = *end = 0;
+    if (!c->acquired) return 0;
+    ret = krb5_timeofday(c->context, &t);
+    if (ret) return ret;
+    *now = (uint32_t)t;
+    *end = (uint32_t)c->endtime;
+    return 0;
+}
+
 void imk_credential_free(imk_credential *c) {
     OM_uint32 ignored;
     if (!c) return;
@@ -185,6 +200,8 @@ int32_t imk_credential_new(const char *principal, const char *realm,
         if (ret) goto done;
         ret = krb5_cc_initialize(c->context, c->cache, c->principal);
         if (ret) goto done;
+        c->acquired = 1;
+        c->endtime = ticket.times.endtime;
         ret = krb5_cc_store_cred(c->context, c->cache, &ticket);
         if (ret) goto done;
     } else { ret = EINVAL; goto done; }

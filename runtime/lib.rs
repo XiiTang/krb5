@@ -214,6 +214,7 @@ unsafe extern "C" {
         out: *mut *mut c_void,
         status: *mut Status,
     ) -> i32;
+    fn imk_initial_ticket_times(credential: *mut c_void, now: *mut u32, end: *mut u32) -> i32;
     fn imk_credential_free(credential: *mut c_void);
     fn imk_exchange_new(
         credential: *mut c_void,
@@ -409,7 +410,24 @@ pub enum Mechanism {
     /// carries it.
     Spnego,
 }
+// Match MIT get_creds.c: ts_after compares unsigned seconds, strictly.
+fn expired(status: i32, now: u32, end: u32) -> Result<bool> {
+    match status {
+        0 => Ok(now > end),
+        code => Err(Error::Native(code)),
+    }
+}
+
 impl Credential {
+    /// Whether a password or keytab ticket has passed its issued end time.
+    /// An imported cache always returns false and needs no clock read.
+    pub fn initial_ticket_expired(&self) -> Result<bool> {
+        let (mut now, mut end) = (0, 0);
+        let status =
+            unsafe { imk_initial_ticket_times(self.0.native.as_ptr(), &mut now, &mut end) };
+        expired(status, now, end)
+    }
+
     /// `forwardable` asks the KDC for a ticket that can be delegated; it
     /// applies to tickets requested here, not to an imported cache.
     pub fn new(
@@ -658,6 +676,15 @@ impl Exchange {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_initial_ticket_uses_mit_time_and_preserves_clock_errors() {
+        assert_eq!(expired(0, 0, 0), Ok(false));
+        assert_eq!(expired(0, 42, 42), Ok(false));
+        assert_eq!(expired(0, 42, 43), Ok(false));
+        assert_eq!(expired(0, 1 << 31, i32::MAX as u32), Ok(true));
+        assert_eq!(expired(5, 0, 0), Err(Error::Native(5)));
+    }
+
     #[test]
     fn a_large_kdc_reply_reaches_the_native_message_parser() {
         let result = Credential::new(

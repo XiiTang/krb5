@@ -26,6 +26,7 @@ enum { IMK_SOURCE_CCACHE = 0, IMK_SOURCE_KEYTAB = 1, IMK_SOURCE_PASSWORD = 2 };
 enum { IMK_MECHANISM_KERBEROS = 0, IMK_MECHANISM_SPNEGO = 1 };
 int32_t imk_credential_new(const char *, const char *, const void *, size_t,
                          int, uint32_t, int, imk_transport, void *, imk_reply *, imk_credential **, imk_status *);
+int32_t imk_initial_ticket_times(imk_credential *, uint32_t *, uint32_t *);
 void imk_credential_free(imk_credential *);
 int32_t imk_exchange_new(imk_credential *, const char *, int, int, imk_exchange **, imk_status *);
 void imk_exchange_free(imk_exchange *);

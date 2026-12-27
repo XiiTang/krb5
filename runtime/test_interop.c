@@ -81,6 +81,7 @@ static void roundtrip(imk_credential *credential,gss_cred_id_t acceptor){
 }
 int main(int argc,char **argv){
     imk_credential *credential=NULL;
+    uint32_t now, end;
     imk_reply *reply=NULL;
     imk_buffer keytab,ccache;
     struct transport_state transport={0};
@@ -98,11 +99,14 @@ int main(int argc,char **argv){
     ret=imk_credential_new("user@BOUNDLESS.TEST","BOUNDLESS.TEST",keytab.data,keytab.len,IMK_SOURCE_KEYTAB,3600,0,io,&transport,reply,&credential,NULL);
     if(ret)fprintf(stderr,"credential failed: %d\n",ret);
     assert(ret==0 && transport.calls>0);
+    assert(imk_initial_ticket_times(credential,&now,&end)==0 && now>0 && end>now);
     roundtrip(credential,acceptor);after_first=transport.calls;
     roundtrip(credential,acceptor);assert(transport.calls==after_first); /* private cached service ticket */
     imk_credential_free(credential);credential=NULL;
     ret=imk_credential_new("user@BOUNDLESS.TEST","BOUNDLESS.TEST",ccache.data,ccache.len,IMK_SOURCE_CCACHE,0,0,io,&transport,reply,&credential,NULL);
-    assert(ret==0);roundtrip(credential,acceptor);imk_credential_free(credential);credential=NULL;
+    assert(ret==0);
+    assert(imk_initial_ticket_times(credential,&now,&end)==0 && now==0 && end==0);
+    roundtrip(credential,acceptor);imk_credential_free(credential);credential=NULL;
     transport.calls=0;transport.fail=1;
     assert(imk_credential_new("user@BOUNDLESS.TEST","BOUNDLESS.TEST",keytab.data,keytab.len,IMK_SOURCE_KEYTAB,3600,0,io,&transport,reply,&credential,NULL)!=0);
     assert(credential==NULL && transport.calls==1);
